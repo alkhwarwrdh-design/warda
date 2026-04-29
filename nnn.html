@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>مغامرة صائد المعرفة المالية</title>
+    <style>
+        :root {
+            --primary: #38bdf8;
+            --bg: #0f172a;
+            --card-bg: #ffffff;
+            --text: #1e293b;
+        }
+        body { 
+            margin: 0; 
+            background: var(--bg); 
+            color: white; 
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; 
+            overflow: hidden; 
+            display: flex; 
+            flex-direction: column; 
+            align-items: center;
+            touch-action: none; /* لمنع التمرير أثناء اللعب */
+        }
+        #header { 
+            padding: 15px; 
+            font-size: 18px; 
+            background: rgba(255,255,255,0.05); 
+            width: 100%; 
+            text-align: center; 
+            border-bottom: 2px solid var(--primary);
+            box-sizing: border-box;
+        }
+        canvas { 
+            background: radial-gradient(circle, #1e293b 0%, #0f172a 100%); 
+            max-width: 95%;
+            height: auto;
+            border: 2px solid var(--primary); 
+            border-radius: 15px; 
+            margin-top: 10px; 
+            box-shadow: 0 0 20px rgba(56, 189, 248, 0.2);
+            touch-action: none;
+        }
+        #quiz-overlay { 
+            display: none; 
+            position: fixed; 
+            top: 0; left: 0; width: 100%; height: 100%; 
+            background: rgba(0,0,0,0.9); 
+            z-index: 100; 
+            justify-content: center; 
+            align-items: center; 
+            padding: 20px;
+            box-sizing: border-box;
+        }
+        .quiz-card { 
+            background: var(--card-bg); 
+            color: var(--text); 
+            padding: 25px; 
+            border-radius: 20px; 
+            width: 100%;
+            max-width: 450px; 
+            text-align: center; 
+            border: 4px solid var(--primary); 
+            box-shadow: 0 10px 25px rgba(0,0,0,0.5);
+        }
+        .option-btn { 
+            display: block; 
+            width: 100%; 
+            padding: 15px; 
+            margin: 12px 0; 
+            border: 2px solid #e2e8f0; 
+            border-radius: 12px; 
+            background: #f8fafc; 
+            cursor: pointer; 
+            font-size: 16px; 
+            font-weight: bold; 
+            transition: 0.2s;
+            -webkit-tap-highlight-color: transparent;
+        }
+        .option-btn:active { 
+            background: #e0f2fe; 
+            transform: scale(0.98); 
+        }
+        .score-tag { color: var(--primary); font-weight: bold; }
+        #instructions {
+            position: absolute;
+            bottom: 20px;
+            font-size: 14px;
+            color: #94a3b8;
+            text-align: center;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="header">المرحلة: <span id="level">1</span> | النقاط: <span id="score" class="score-tag">0</span></div>
+    
+    <canvas id="gameCanvas"></canvas>
+
+    <div id="instructions">حرك إصبعك على الشاشة لصيد النجمة!</div>
+
+    <div id="quiz-overlay">
+        <div class="quiz-card">
+            <h2 style="color:#0369a1; margin-top:0;">سؤال المرحلة!</h2>
+            <p id="question-text" style="font-size: 18px; line-height: 1.5; margin-bottom: 20px;"></p>
+            <div id="options-container"></div>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        
+        // تعديل أبعاد الكانفاس لتناسب الجوال
+        function resize() {
+            const width = window.innerWidth * 0.95;
+            canvas.width = width > 800 ? 800 : width;
+            canvas.height = canvas.width * 0.7; // نسبة الطول للعرض
+        }
+        window.addEventListener('resize', resize);
+        resize();
+
+        let score = 0;
+        let currentLevel = 1;
+        let gameActive = true;
+
+        const levelsQuestions = [
+            {
+                q: "ما هو الأسلوب الأكثر شيوعاً الذي يستخدمه السارقون لسرقة معلومات بطاقة الائتمان؟",
+                options: ["استخدام بطاقة ائتمان مفقودة أو مسروقة", "سرقة البريد العادي فقط", "تخمين الأرقام عشوائياً"],
+                correct: 0
+            },
+            {
+                q: "عند التسوق عبر الإنترنت، كيف تتأكد أن الموقع آمن تقنياً؟",
+                options: ["أن يبدأ الرابط بـ https:// ويتضمن رمز قفل صغير", "أن يكون لون الموقع أزرق", "أن يكون الموقع مشهوراً فقط"],
+                correct: 0
+            },
+            {
+                q: "ماذا يسمى الجهاز الإلكتروني الذي يستخدمه السارقون لتسجيل معلومات البطاقة عند تمريرها؟",
+                options: ["جهاز الصرف الآلي", "أجهزة الاختلاس (Skimming)", "قارئ الباركود"],
+                correct: 1
+            },
+            {
+                q: "أي من البيانات التالية يمكن للسارق استخدامها لتقديم طلب لفتح حسابات ائتمان جديدة باسمك؟",
+                options: ["رقم هويتك الوطنية", "اسمك الأول فقط", "عنوان بريدك الإلكتروني"],
+                correct: 0
+            },
+            {
+                q: "لماذا يُنصح بعدم حفظ معلومات بطاقة الائتمان في مواقع التاجر الإلكتروني؟",
+                options: ["لأن المعلومات قد تكون في خطر في حال تعرض الموقع للاختراق", "لأن ذلك يزيد من قيمة المشتريات", "لأن ذلك يؤدي لإلغاء البطاقة"],
+                correct: 0
+            }
+        ];
+
+        const player = { x: canvas.width/2, y: canvas.height/2, size: 18, color: '#38bdf8' };
+        let star = { x: Math.random()*(canvas.width-40)+20, y: Math.random()*(canvas.height-40)+20, size: 15 };
+
+        function draw() {
+            if (!gameActive) return;
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // رسم النجمة
+            ctx.fillStyle = "#fbbf24";
+            ctx.beginPath();
+            for(let i=0; i<5; i++){
+                ctx.lineTo(star.x + Math.cos((18+i*72)*Math.PI/180)*star.size, star.y - Math.sin((18+i*72)*Math.PI/180)*star.size);
+                ctx.lineTo(star.x + Math.cos((54+i*72)*Math.PI/180)*(star.size/2), star.y - Math.sin((54+i*72)*Math.PI/180)*(star.size/2));
+            }
+            ctx.closePath(); ctx.fill();
+
+            // رسم اللاعب
+            ctx.fillStyle = player.color;
+            ctx.beginPath(); ctx.arc(player.x, player.y, player.size, 0, Math.PI*2); ctx.fill();
+
+            requestAnimationFrame(draw);
+        }
+
+        function handleMove(e) {
+            if (!gameActive) return;
+            const rect = canvas.getBoundingClientRect();
+            const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+            const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+            
+            player.x = clientX - rect.left;
+            player.y = clientY - rect.top;
+
+            let dist = Math.hypot(player.x - star.x, player.y - star.y);
+            if (dist < player.size + star.size) {
+                triggerQuiz();
+            }
+        }
+
+        canvas.addEventListener('mousemove', handleMove);
+        canvas.addEventListener('touchmove', (e) => {
+            e.preventDefault();
+            handleMove(e);
+        }, { passive: false });
+
+        function triggerQuiz() {
+            gameActive = false;
+            const qData = levelsQuestions[currentLevel - 1];
+            document.getElementById('question-text').innerText = qData.q;
+            const container = document.getElementById('options-container');
+            container.innerHTML = '';
+
+            qData.options.forEach((opt, idx) => {
+                const btn = document.createElement('button');
+                btn.className = 'option-btn';
+                btn.innerText = opt;
+                btn.onclick = () => checkAnswer(idx);
+                container.appendChild(btn);
+            });
+            document.getElementById('quiz-overlay').style.display = 'flex';
+        }
+
+        function checkAnswer(selected) {
+            const correct = levelsQuestions[currentLevel - 1].correct;
+            if (selected === correct) {
+                score += 100;
+                alert("إجابة صحيحة!");
+            } else {
+                alert("إجابة خاطئة، حاول في المرحلة القادمة.");
+            }
+
+            document.getElementById('score').innerText = score;
+            document.getElementById('quiz-overlay').style.display = 'none';
+            
+            if (currentLevel < levelsQuestions.length) {
+                currentLevel++;
+                document.getElementById('level').innerText = currentLevel;
+                star.x = Math.random() * (canvas.width - 40) + 20;
+                star.y = Math.random() * (canvas.height - 40) + 20;
+                gameActive = true;
+                draw();
+            } else {
+                alert("مبروك! أنهيت المهمة بنجاح. مجموع نقاطك: " + score);
+                location.reload();
+            }
+        }
+
+        draw();
+    </script>
+</body>
+</html>
